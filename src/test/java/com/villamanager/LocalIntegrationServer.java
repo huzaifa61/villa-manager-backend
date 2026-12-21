@@ -15,6 +15,6 @@ public final class LocalIntegrationServer {
             "--app.jwt.secret=local-test-only-key-with-more-than-sixty-four-characters-for-hs512-1234567",
             "--app.bootstrap.email=integration@example.test", "--app.bootstrap.password=local-integration-password",
             "--app.cors.allowed-origins=http://127.0.0.1:4173,http://127.0.0.1:5173,http://localhost:5173",
-            "--app.frontend-url=http://127.0.0.1:4173", "--SENDGRID_API_KEY=", "--spring.mail.host=", "--spring.mail.username=");
+            "--app.frontend-url=http://127.0.0.1:4173", "--app.email.provider=none", "--spring.mail.host=", "--spring.mail.username=");
     }
 }

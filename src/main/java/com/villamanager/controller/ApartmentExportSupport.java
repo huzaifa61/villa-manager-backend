@@ -44,7 +44,7 @@ class ApartmentExportSupport {
             ApartmentFinance finance = entity != null
                 ? apartmentService.computeFinance(entity, apartmentCount, expenses, payments)
                 : new ApartmentFinance(BigDecimal.ZERO, BigDecimal.ZERO, dto.getCurrentBalance());
-            rows.add(List.of(
+            rows.add(java.util.Arrays.asList(
                 dto.getId(),
                 dto.getApartmentNumber(),
                 dto.getOwnerName(),
@@ -82,7 +82,7 @@ class ApartmentExportSupport {
             ApartmentFinance finance = entity != null
                 ? apartmentService.computeFinance(entity, apartmentCount, expenses, payments)
                 : new ApartmentFinance(BigDecimal.ZERO, BigDecimal.ZERO, dto.getCurrentBalance());
-            rows.add(List.of(
+            rows.add(java.util.Arrays.asList(
                 dto.getId(),
                 dto.getApartmentNumber(),
                 dto.getOwnerName(),

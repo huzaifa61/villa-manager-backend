@@ -43,6 +43,9 @@ public class User {
     @Column(name = "invite_accepted_at")
     private LocalDateTime inviteAcceptedAt;
 
+    @Column(name = "invite_last_attempt_at")
+    private LocalDateTime inviteLastAttemptAt;
+
     @Column(nullable = false)
     private Boolean isActive = true;
 

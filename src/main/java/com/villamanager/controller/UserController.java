@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import jakarta.validation.Valid;
 
 @Slf4j
 @RestController
@@ -34,9 +35,14 @@ public class UserController {
     }
 
     @PostMapping("/invite")
-    public ResponseEntity<ApiResponse<UserDto>> inviteUser(@RequestBody InviteUserRequest request) {
+    public ResponseEntity<ApiResponse<UserDto>> inviteUser(@Valid @RequestBody InviteUserRequest request) {
         UserDto user = userManagementService.inviteUser(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Invitation sent successfully", user));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Invitation created", user));
+    }
+
+    @PostMapping("/{userId}/resend-invite")
+    public ResponseEntity<ApiResponse<UserDto>> resendInvitation(@PathVariable Long userId) {
+        return ResponseEntity.ok(ApiResponse.success("Invitation renewed", userManagementService.resendInvitation(userId)));
     }
 
     @PutMapping("/{userId}")

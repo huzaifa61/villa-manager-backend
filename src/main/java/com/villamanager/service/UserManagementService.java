@@ -13,9 +13,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Slf4j
@@ -39,6 +41,7 @@ public class UserManagementService {
         return List.of(mapToDto(current));
     }
 
+    @Transactional
     public UserDto inviteUser(InviteUserRequest request) {
         User current = accessControlService.currentUser();
         if (request.getEmail() == null || request.getEmail().trim().isBlank()) {
@@ -73,12 +76,15 @@ public class UserManagementService {
             throw new ResourceNotFoundException("Villa not found");
         }
 
-        String email = request.getEmail().trim().toLowerCase();
-        User user = userRepository.findByEmail(email).orElseGet(User::new);
+        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        User user = userRepository.findByEmailIgnoreCase(email).orElseGet(User::new);
         if (user.getId() != null && current.getRole() != UserRole.GENERAL_MANAGER && !java.util.Objects.equals(user.getVillaId(), villaId))
             throw new AccessDeniedException("This invitation belongs to another property");
         if (user.getId() != null && Boolean.TRUE.equals(user.getIsActive())) {
             throw new InvalidOperationException("An active account already exists with this email");
+        }
+        if (user.getId() != null) {
+            throw new InvalidOperationException("This email already has an invitation. Use Resend invitation from the member list.");
         }
 
         user.setEmail(email);
@@ -91,12 +97,40 @@ public class UserManagementService {
         user.setInviteToken(UUID.randomUUID().toString());
         user.setInviteExpiresAt(LocalDateTime.now().plusDays(7));
         user.setInviteAcceptedAt(null);
+        user.setInviteLastAttemptAt(LocalDateTime.now());
         User saved = userRepository.save(user);
 
+        return deliverInvitation(saved, current);
+    }
+
+    @Transactional
+    public UserDto resendInvitation(Long userId) {
+        User current = accessControlService.currentUser();
+        User user = userRepository.findByIdForInvitation(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (current.getRole() != UserRole.GENERAL_MANAGER
+                && !(current.getRole() == UserRole.VILLA_MANAGER && current.getVillaId() != null
+                && current.getVillaId().equals(user.getVillaId()) && user.getRole() == UserRole.VIEWER)) {
+            throw new AccessDeniedException("You cannot resend this invitation");
+        }
+        if (Boolean.TRUE.equals(user.getIsActive()) || user.getInviteAcceptedAt() != null || user.getInviteToken() == null) {
+            throw new InvalidOperationException("Only pending or expired invitations can be resent");
+        }
+        if (user.getInviteLastAttemptAt() != null && user.getInviteLastAttemptAt().isAfter(LocalDateTime.now().minusMinutes(1))) {
+            throw new InvalidOperationException("Please wait 60 seconds between invitation attempts");
+        }
+        user.setInviteToken(UUID.randomUUID().toString());
+        user.setInviteExpiresAt(LocalDateTime.now().plusDays(7));
+        user.setInviteLastAttemptAt(LocalDateTime.now());
+        return deliverInvitation(userRepository.save(user), current);
+    }
+
+    private UserDto deliverInvitation(User saved, User current) {
         EmailService.Delivery delivery = emailService.sendInviteEmail(saved.getEmail(), saved.getInviteToken(), saved.getRole().name(), current.getFullName());
         UserDto result = mapToDto(saved);
         result.setInviteUrl(delivery.inviteUrl());
         result.setInvitationEmailSent(delivery.emailSent());
+        result.setInvitationEmailStatus(delivery.status().name());
         return result;
     }
 

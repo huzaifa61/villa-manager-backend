@@ -32,6 +32,7 @@ class BackendIntegrationTest {
         r.add("app.jwt.secret", () -> "test-only-key-with-more-than-sixty-four-characters-not-a-production-secret-1234");
         r.add("app.bootstrap.email", () -> "");
         r.add("app.cors.allowed-origins", () -> "https://frontend.example");
+        r.add("app.email.provider", () -> "none");
     }
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -59,7 +60,69 @@ class BackendIntegrationTest {
     }
     String path(String suffix) { return "/v1/villas/" + villa + suffix; }
     long unit() throws Exception { return call(post(path("/apartments")), Map.of("apartmentNumber", "U-" + UUID.randomUUID(), "openingBalance", 0), 201).path("id").asLong(); }
+    @Test void unitExportsAllowMissingOptionalContactFields() throws Exception {
+        unit();
+        for (String format : List.of("export", "export-pdf", "export-excel")) {
+            var response = mvc.perform(get(path("/apartments/" + format)).header("Authorization", "Bearer " + token))
+                    .andReturn().getResponse();
+            assertEquals(200, response.getStatus(), format);
+            assertTrue(response.getContentAsByteArray().length > 100, format);
+            if (format.equals("export-pdf")) assertTrue(new String(response.getContentAsByteArray(), 0, 4).equals("%PDF"));
+            if (format.equals("export-excel")) assertEquals('P', response.getContentAsByteArray()[0]);
+        }
+    }
     long guest() throws Exception { return call(post(path("/guests")), Map.of("name", "Test Guest", "email", UUID.randomUUID()+"@example.test"), 200).path("id").asLong(); }
+    @Test void invitationsReportDeliveryStatusAndResendRenewsExpiredLinks() throws Exception {
+        call(post("/v1/users/invite"), Map.of("email", "invalid-email", "role", "VIEWER", "villaId", villa), 400);
+        var invite = call(post("/v1/users/invite"), Map.of("email", "new-viewer@example.test", "role", "VIEWER", "villaId", villa), 201);
+        long id = invite.path("id").asLong();
+        assertFalse(invite.path("invitationEmailSent").asBoolean());
+        assertEquals("NOT_CONFIGURED", invite.path("invitationEmailStatus").asText());
+        String oldToken = users.findById(id).orElseThrow().getInviteToken();
+        call(post("/v1/users/" + id + "/resend-invite"), null, 400);
+        jdbc.update("UPDATE users SET invite_last_attempt_at=now()-interval '2 minutes', invite_expires_at=now()-interval '1 day' WHERE id=?", id);
+        var renewed = call(post("/v1/users/" + id + "/resend-invite"), null, 200);
+        String newToken = users.findById(id).orElseThrow().getInviteToken();
+        assertNotEquals(oldToken, newToken);
+        assertTrue(renewed.path("inviteUrl").asText().contains(newToken));
+        assertTrue(users.findById(id).orElseThrow().getInviteExpiresAt().isAfter(java.time.LocalDateTime.now().plusDays(6)));
+        assertFalse(call(get("/v1/users"), null, 200).toString().contains(newToken));
+        call(post("/v1/auth/accept-invite"), Map.of("token", oldToken, "password", "new-viewer-password"), 400);
+        call(post("/v1/auth/accept-invite"), Map.of("token", newToken, "password", "new-viewer-password"), 200);
+        call(post("/v1/users/" + id + "/resend-invite"), null, 400);
+    }
+    @Test void invitationResendsRespectPropertyAndRoleBoundaries() throws Exception {
+        long id = call(post("/v1/users/invite"), Map.of("email", "pending@example.test", "role", "VIEWER", "villaId", villa), 201).path("id").asLong();
+        jdbc.update("UPDATE users SET invite_last_attempt_at=now()-interval '2 minutes' WHERE id=?", id);
+        User manager = new User(); manager.setEmail("manager@example.test"); manager.setFullName("Manager");
+        manager.setPassword(passwords.encode("manager-password")); manager.setRole(UserRole.VILLA_MANAGER); manager.setVillaId(villa); users.save(manager);
+        String adminToken = token;
+        token = call(post("/v1/auth/login"), Map.of("email", manager.getEmail(), "password", "manager-password"), 200).path("accessToken").asText();
+        call(post("/v1/users/" + id + "/resend-invite"), null, 200);
+        manager.setVillaId(villa + 1000); users.save(manager);
+        call(post("/v1/users/" + id + "/resend-invite"), null, 403);
+        manager.setVillaId(villa); manager.setRole(UserRole.VIEWER); users.save(manager);
+        call(post("/v1/users/" + id + "/resend-invite"), null, 403);
+        token = null;
+        call(post("/v1/users/" + id + "/resend-invite"), null, 401);
+        token = adminToken;
+    }
+    @Test void concurrentInvitationResendsOnlyAllowOneAttempt() throws Exception {
+        long id = call(post("/v1/users/invite"), Map.of("email", "cooldown@example.test", "role", "VIEWER", "villaId", villa), 201).path("id").asLong();
+        jdbc.update("UPDATE users SET invite_last_attempt_at=now()-interval '2 minutes' WHERE id=?", id);
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.Callable<Integer> send = () -> {
+            start.await();
+            return mvc.perform(post("/v1/users/" + id + "/resend-invite").header("Authorization", "Bearer " + token))
+                    .andReturn().getResponse().getStatus();
+        };
+        try {
+            var first = executor.submit(send); var second = executor.submit(send); start.countDown();
+            var statuses = new ArrayList<>(List.of(first.get(), second.get())); statuses.sort(Integer::compareTo);
+            assertEquals(List.of(200, 400), statuses);
+        } finally { executor.shutdownNow(); }
+    }
     Map<String,Object> booking(long unit, long guest, String in, String out) {
         return Map.of("apartmentId", unit, "guestId", guest, "checkIn", in, "checkOut", out, "status", "CONFIRMED", "total", 100);
     }

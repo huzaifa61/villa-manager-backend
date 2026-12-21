@@ -22,6 +22,7 @@ public class UserDto {
     private String invitationStatus;
     private String inviteUrl;
     private Boolean invitationEmailSent;
+    private String invitationEmailStatus;
     private LocalDateTime subscriptionExpiresAt;
     private Integer maxViewers;
     private Boolean subscriptionExpired;

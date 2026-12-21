@@ -5,11 +5,15 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Size;
 
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class InviteUserRequest {
+    @Email(message = "Enter a valid email address")
+    @Size(max = 254)
     private String email;
     private String fullName;
     private String phoneNumber;

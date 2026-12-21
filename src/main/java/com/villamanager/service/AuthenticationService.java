@@ -3,6 +3,7 @@ package com.villamanager.service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import com.villamanager.dto.AcceptInviteRequest;
 import com.villamanager.dto.AuthResponse;
 import com.villamanager.dto.LoginRequest;
@@ -116,6 +117,7 @@ public class AuthenticationService {
                 .build();
     }
 
+    @Transactional
     public AuthResponse acceptInvite(AcceptInviteRequest request) {
         if (request.getToken() == null || request.getToken().trim().isBlank()) {
             throw new InvalidOperationException("Invite token is required");

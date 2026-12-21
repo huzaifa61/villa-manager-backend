@@ -32,7 +32,7 @@ Existing `/v1/villas`, apartment, payment, expense, recurring-template, service-
 
 These paths are under the `/api` servlet context and return the existing `ApiResponse` envelope. Guest, booking and document writes require a general manager or the property's manager. Reads require property access. Booking/payment/guest/unit relationships are validated on the server.
 
-Invitations use `/v1/users/invite` and `/v1/auth/accept-invite`. Configure SMTP or SendGrid for email delivery. Otherwise the invite response provides an administrator-only shareable link and accurately reports that no email was sent. General user lists never include invitation tokens.
+Invitations use `/v1/users/invite` and `/v1/auth/accept-invite`. Pending invitations can be resent through `/v1/users/{id}/resend-invite`, with a one-minute cooldown and property/role checks. Configure Resend, SendGrid or SMTP using [EMAIL.md](EMAIL.md) for branded HTML and plain-text delivery. Otherwise the invite response provides an administrator-only shareable link and accurately reports that no email was confirmed. General user lists never include invitation tokens.
 
 ## Test
 

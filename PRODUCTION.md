@@ -25,7 +25,7 @@ Database credentials are managed through the Neon integration and encrypted back
 
 Initial administrator credentials were delivered separately in a private local file outside both repositories. No application passwords, tokens or connection strings are included in this report or committed source.
 
-Email delivery is not configured. Invitations return shareable links for an administrator to send through their chosen channel. Payment entries record money already received; no payment processor is connected. Document records are links and metadata rather than uploads.
+Branded HTML/plain-text invitation emails and invitation resends are implemented, with property/role checks and a one-minute cooldown. Google SMTP settings are configured; activation is pending the sending account and its app password. Until those credentials are supplied, the app reports that email is not configured and returns an administrator-only shareable link. See the backend EMAIL.md for setup. Payment entries record money already received; no payment processor is connected. Document records are links and metadata rather than uploads.
 
 ## Release source and future deployments
 
@@ -36,3 +36,9 @@ For manual releases, use the checked-out migration source and the linked Vercel 
 ## Operational limits
 
 The backend uses Vercel's beta Container Runtime and an external Neon database. Both can scale down when idle. Recurring expenses use the authenticated run-due operation; an always-on process is not assumed. Frontend native-tooling dependencies retain 11 moderate npm advisories, with no high or critical advisories in the recorded audit. Provider quotas, backup retention and future framework maintenance remain normal operating responsibilities.
+
+## Email and UI export update
+
+The backend now supports branded HTML/plain-text invitation delivery with invitation renewal, a one-minute database-enforced cooldown and role/property restrictions. Google SMTP non-secret settings are configured; actual sending remains pending a sending address and account app password. [EMAIL.md](EMAIL.md) lists the required backend-only variables.
+
+Read-only UI export verification found that missing optional unit owner/contact fields could cause a server error. Export rows now tolerate those null fields while preserving financial calculations. The regression test verifies CSV, PDF and Excel output for a minimally populated unit. All 26 backend tests and the executable package passed. No production records were created, modified or deleted for the UI tests.

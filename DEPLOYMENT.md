@@ -41,7 +41,7 @@ Verify sign-in, refresh on `/bookings`, a second independent session reading a s
 
 ## 4. Invitations and operation
 
-Configure SMTP (`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`) or `SENDGRID_API_KEY` plus a verified `MAIL_FROM` for delivery. Without a delivery provider, the invitation result includes a link for the inviting administrator to share manually; the UI reports this accurately. Tokens are not logged or included in general user-list responses.
+Configure Google Workspace/SMTP, Resend or SendGrid using [EMAIL.md](EMAIL.md). Keep provider credentials only in backend environment settings and redeploy after changing them. Pending or expired invitations can be resent from the member list, with a one-minute cooldown. Without complete sender credentials, the invitation result includes a link for the inviting administrator to share manually; the UI reports this accurately. Tokens are not logged or included in general user-list responses.
 
 Container instances scale down when idle. Recurring expenses therefore run through the existing authenticated `expense-templates/run-due` operation; no always-on in-process scheduler is assumed. The PostgreSQL service supplies durable storage and backups. The container filesystem is used only for temporary exports.
 
