@@ -19,7 +19,6 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        seedVilla();
         seedUsers();
         seedCategories();
     }
@@ -27,7 +26,7 @@ public class DataInitializer implements CommandLineRunner {
     private void seedVilla() {
         if (villaRepository.count() == 0) {
             Villa villa = new Villa();
-            villa.setName("Villa Manager Pro");
+            villa.setName("VillaSphere");
             villa.setLocation("Cairo, Egypt");
             villa.setDescription("Main managed villa");
             villa.setTotalApartments(0);
@@ -39,42 +38,21 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 
-    private void seedUsers() {
-        Long defaultVillaId = villaRepository.findAll().stream()
-                .findFirst().map(v -> v.getId()).orElse(1L);
+    @org.springframework.beans.factory.annotation.Value("${app.bootstrap.email:}") private String adminEmail;
+    @org.springframework.beans.factory.annotation.Value("${app.bootstrap.password:}") private String adminPassword;
 
-        if (!userRepository.existsByEmail("gm@villa.com")) {
-            User gm = new User();
-            gm.setEmail("gm@villa.com");
-            gm.setFullName("General Manager");
-            gm.setPassword(passwordEncoder.encode("password123"));
-            gm.setRole(UserRole.GENERAL_MANAGER);
-            gm.setVillaId(defaultVillaId);
-            gm.setIsActive(true);
-            gm.setCreatedAt(LocalDateTime.now());
-            userRepository.save(gm);
-            System.out.println("✅ GM user created: gm@villa.com / password123");
-        } else {
-            // Update existing GM to have villaId if null
-            userRepository.findByEmail("gm@villa.com").ifPresent(gm -> {
-                if (gm.getVillaId() == null) {
-                    gm.setVillaId(defaultVillaId);
-                    userRepository.save(gm);
-                    System.out.println("✅ Updated GM villaId to: " + defaultVillaId);
-                }
-            });
-        }
-        if (!userRepository.existsByEmail("manager@villa.com")) {
-            User vm = new User();
-            vm.setEmail("manager@villa.com");
-            vm.setFullName("Villa Manager");
-            vm.setPassword(passwordEncoder.encode("password123"));
-            vm.setRole(UserRole.VILLA_MANAGER);
-            vm.setVillaId(defaultVillaId);
-            vm.setIsActive(true);
-            vm.setCreatedAt(LocalDateTime.now());
-            userRepository.save(vm);
-        }
+    private void seedUsers() {
+        if (adminEmail.isBlank()) return;
+        if (userRepository.existsByEmailIgnoreCase(adminEmail.trim())) return;
+        if (adminPassword.length() < 12) throw new IllegalStateException("Bootstrap admin password must be at least 12 characters");
+        if (userRepository.count() > 0) throw new IllegalStateException("Bootstrap is only allowed for an empty user database");
+        User admin = new User();
+        admin.setEmail(adminEmail.trim().toLowerCase(java.util.Locale.ROOT));
+        admin.setFullName("Administrator");
+        admin.setPassword(passwordEncoder.encode(adminPassword));
+        admin.setRole(UserRole.GENERAL_MANAGER);
+        admin.setIsActive(true);
+        userRepository.save(admin);
     }
 
     private void seedCategories() {

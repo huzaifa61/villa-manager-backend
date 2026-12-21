@@ -21,9 +21,12 @@ import java.time.YearMonth;
 import java.util.List;
 
 @Service
+@Transactional
 public class RecurringExpenseService {
+    @Autowired private com.villamanager.service.CategoryService categories;
     @Autowired private RecurringExpenseTemplateRepository templateRepository;
     @Autowired private ExpenseRepository expenseRepository;
+    @Autowired private AllocationService allocations;
     @Autowired private ApartmentRepository apartmentRepository;
 
     public List<RecurringExpenseTemplate> getTemplates(Long villaId) {
@@ -55,7 +58,7 @@ public class RecurringExpenseService {
     @Transactional
     public int generateDueTemplates(LocalDate today) {
         int generated = 0;
-        for (RecurringExpenseTemplate template : templateRepository.findByIsActiveTrue()) {
+        for (RecurringExpenseTemplate template : templateRepository.findActiveLocked()) {
             if (generateIfDue(template, today)) {
                 generated++;
             }
@@ -66,18 +69,12 @@ public class RecurringExpenseService {
     @Transactional
     public int generateDueTemplates(Long villaId, LocalDate today) {
         int generated = 0;
-        for (RecurringExpenseTemplate template : templateRepository.findByVillaId(villaId)) {
+        for (RecurringExpenseTemplate template : templateRepository.findLockedByVillaId(villaId)) {
             if (Boolean.TRUE.equals(template.getIsActive()) && generateIfDue(template, today)) {
                 generated++;
             }
         }
         return generated;
-    }
-
-    @Scheduled(cron = "0 5 0 * * *")
-    @Transactional
-    public void generateDueTemplatesDaily() {
-        generateDueTemplates(LocalDate.now());
     }
 
     private void applyRequest(RecurringExpenseTemplate template, RecurringExpenseTemplateRequest request) {
@@ -95,9 +92,11 @@ public class RecurringExpenseService {
             throw new InvalidOperationException("Day of month must be between 1 and 31");
         }
 
+        allocations.amount(request.getAmount());
+        if (request.getApartmentId() != null) allocations.unit(template.getVillaId(), request.getApartmentId());
         template.setTemplateName(request.getTemplateName().trim());
         template.setDescription(request.getDescription().trim());
-        template.setCategoryId(request.getCategoryId() != null ? request.getCategoryId() : 1L);
+        template.setCategoryId(categories.expenseId(request.getCategoryId()));
         template.setApartmentId(request.getApartmentId());
         template.setAmount(request.getAmount());
         template.setDayOfMonth(day);

@@ -19,8 +19,11 @@ public class ServiceRequest {
     @Column(nullable = false)
     private Long villaId;
 
-    @Column(nullable = false)
+    @Column
     private Long apartmentId;
+    private String category;
+    private String urgency;
+    private String preferredContact;
 
     @Column(nullable = false)
     private String description;

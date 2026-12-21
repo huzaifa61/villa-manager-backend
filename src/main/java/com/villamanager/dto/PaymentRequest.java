@@ -13,6 +13,7 @@ import java.util.Map;
 @AllArgsConstructor
 public class PaymentRequest {
     private Long apartmentId;
+    private Long bookingId;
     private Long categoryId;
     private BigDecimal amount;
     private LocalDate paymentDate;

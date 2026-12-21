@@ -18,7 +18,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/v1/app")
-@CrossOrigin(origins = "*", maxAge = 3600)
 @RequiredArgsConstructor
 public class BrandingController {
 

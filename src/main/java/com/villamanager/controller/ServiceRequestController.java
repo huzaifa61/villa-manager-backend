@@ -27,7 +27,6 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/v1/villas/{villaId}/service-requests")
-@CrossOrigin(origins = "*", maxAge = 3600)
 public class ServiceRequestController {
 
     @Autowired
@@ -63,9 +62,14 @@ public class ServiceRequestController {
         request.setVillaId(villaId);
         request.setApartmentId(resolveApartmentId(villaId, body.get("apartmentId")));
         request.setDescription(requiredText(body.get("description"), "Description is required"));
-        request.setVendorId(asLong(body.get("vendorId")));
+        Long vendorId = asLong(body.get("vendorId"));
+        if (vendorId != null && vendorRepository.findById(vendorId).isEmpty()) throw new ResourceNotFoundException("Vendor not found");
+        request.setVendorId(vendorId);
         request.setStatus(parseStatus(text(body.get("status")), ServiceRequestStatus.OPEN));
-        request.setNotes(buildNotes(body));
+        request.setNotes(text(body.get("notes")));
+        if (body.containsKey("category")) request.setCategory(text(body.get("category")));
+        if (body.containsKey("urgency")) request.setUrgency(text(body.get("urgency")));
+        if (body.containsKey("preferredContact")) request.setPreferredContact(text(body.get("preferredContact")));
         request.setCreatedAt(LocalDateTime.now());
         request.setUpdatedAt(LocalDateTime.now());
         ServiceRequest saved = serviceRequestRepository.save(request);
@@ -84,9 +88,14 @@ public class ServiceRequestController {
                 .orElseThrow(() -> new ResourceNotFoundException("Service request not found"));
         request.setApartmentId(resolveApartmentId(villaId, body.get("apartmentId")));
         request.setDescription(requiredText(body.get("description"), "Description is required"));
-        request.setVendorId(asLong(body.get("vendorId")));
+        Long vendorId = asLong(body.get("vendorId"));
+        if (vendorId != null && vendorRepository.findById(vendorId).isEmpty()) throw new ResourceNotFoundException("Vendor not found");
+        request.setVendorId(vendorId);
         request.setStatus(parseStatus(text(body.get("status")), request.getStatus()));
-        request.setNotes(buildNotes(body));
+        request.setNotes(text(body.get("notes")));
+        if (body.containsKey("category")) request.setCategory(text(body.get("category")));
+        if (body.containsKey("urgency")) request.setUrgency(text(body.get("urgency")));
+        if (body.containsKey("preferredContact")) request.setPreferredContact(text(body.get("preferredContact")));
         request.setUpdatedAt(LocalDateTime.now());
         return ResponseEntity.ok(ApiResponse.success(
                 "Service request updated successfully",
@@ -183,11 +192,7 @@ public class ServiceRequestController {
                     .map(Apartment::getId)
                     .orElseThrow(() -> new ResourceNotFoundException("Apartment not found"));
         }
-        return apartmentRepository.findByVillaId(villaId)
-                .stream()
-                .findFirst()
-                .map(Apartment::getId)
-                .orElseThrow(() -> new ResourceNotFoundException("Add an apartment before creating service requests"));
+        return null;
     }
 
     private String buildNotes(Map<String, Object> body) {

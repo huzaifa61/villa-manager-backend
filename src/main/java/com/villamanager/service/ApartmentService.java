@@ -21,7 +21,11 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
+@org.springframework.transaction.annotation.Transactional
 public class ApartmentService {
+    @Autowired private com.villamanager.repository.BookingRepository bookings;
+    @Autowired private com.villamanager.repository.ServiceRequestRepository serviceRequests;
+    @Autowired private com.villamanager.repository.RecurringExpenseTemplateRepository templates;
 
     @Autowired
     private ApartmentRepository apartmentRepository;
@@ -75,6 +79,7 @@ public class ApartmentService {
         apartment.setCreatedAt(LocalDateTime.now());
         apartment.setUpdatedAt(LocalDateTime.now());
 
+        validateNumber(villaId, apartment.getApartmentNumber(), null);
         Apartment saved = apartmentRepository.save(apartment);
         return mapToDto(saved);
     }
@@ -112,6 +117,7 @@ public class ApartmentService {
         }
 
         apartment.setUpdatedAt(LocalDateTime.now());
+        validateNumber(villaId, apartment.getApartmentNumber(), apartmentId);
         return mapToDto(apartmentRepository.save(apartment));
     }
 
@@ -120,9 +126,19 @@ public class ApartmentService {
         Apartment apartment = apartmentRepository.findById(apartmentId)
             .filter(a -> a.getVillaId().equals(villaId))
             .orElseThrow(() -> new ResourceNotFoundException("Apartment not found with id: " + apartmentId));
+        if (bookings.existsByApartmentId(apartmentId) || !paymentRepository.findByApartmentId(apartmentId).isEmpty()
+                || expenseRepository.findByVillaId(villaId).stream().anyMatch(e -> apartmentId.equals(e.getApartmentId()))
+                || serviceRequests.findByVillaId(villaId).stream().anyMatch(r -> apartmentId.equals(r.getApartmentId()))
+                || templates.findByVillaId(villaId).stream().anyMatch(t -> apartmentId.equals(t.getApartmentId())))
+            throw new com.villamanager.exception.InvalidOperationException("Remove this unit's linked records first");
         apartmentRepository.delete(apartment);
     }
 
+    private void validateNumber(Long villaId, String number, Long id) {
+        if (apartmentRepository.findByVillaId(villaId).stream().anyMatch(a -> !java.util.Objects.equals(a.getId(), id)
+                && a.getApartmentNumber().equalsIgnoreCase(number)))
+            throw new com.villamanager.exception.InvalidOperationException("This unit number already exists at this property");
+    }
     private void ensureVillaExists(Long villaId) {
         if (!villaRepository.existsById(villaId)) {
             throw new ResourceNotFoundException("Villa not found with id: " + villaId);

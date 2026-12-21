@@ -35,6 +35,8 @@ public class Villa {
 
     @Column(name = "whatsapp_link")
     private String whatsappLink;
+    private String whatsappNotes;
+    private String documentInstructions;
 
     private String location;
 

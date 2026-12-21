@@ -1,0 +1,6 @@
+ALTER TABLE villas ADD COLUMN IF NOT EXISTS whatsapp_notes VARCHAR(255);
+ALTER TABLE villas ADD COLUMN IF NOT EXISTS document_instructions VARCHAR(255);
+ALTER TABLE service_requests ALTER COLUMN apartment_id DROP NOT NULL;
+ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS category VARCHAR(255);
+ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS urgency VARCHAR(255);
+ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS preferred_contact VARCHAR(255);

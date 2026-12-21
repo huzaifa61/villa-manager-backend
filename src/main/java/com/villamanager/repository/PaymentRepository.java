@@ -9,5 +9,7 @@ import java.util.List;
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByVillaId(Long villaId);
     List<Payment> findByApartmentId(Long apartmentId);
+    List<Payment> findByBookingId(Long bookingId);
+    boolean existsByBookingId(Long bookingId);
     void deleteByVillaId(Long villaId);
 }

@@ -18,7 +18,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/v1/villas/{villaId}/apartments")
-@CrossOrigin(origins = "*", maxAge = 3600)
 class ApartmentController {
 
     @Autowired

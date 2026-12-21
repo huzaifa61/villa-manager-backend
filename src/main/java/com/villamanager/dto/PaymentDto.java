@@ -14,6 +14,7 @@ public class PaymentDto {
     private Long id;
     private Long villaId;
     private Long apartmentId;
+    private Long bookingId;
     private String apartmentNumber;
     private Long categoryId;
     private String categoryName;

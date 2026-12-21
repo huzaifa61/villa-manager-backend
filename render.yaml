@@ -30,7 +30,11 @@ services:
           name: villa-manager-db
           property: password
       - key: FRONTEND_URL
-        value: https://villa-manager-frontend.vercel.app
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: JWT_SECRET
+        sync: false
 
 databases:
   # Managed PostgreSQL Database

@@ -27,8 +27,10 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/v1/villas/{villaId}")
-@CrossOrigin(origins = "*", maxAge = 3600)
 public class VillaControlController {
+    @Autowired private com.villamanager.repository.BookingRepository bookings;
+    @Autowired private com.villamanager.repository.GuestRepository guests;
+    @Autowired private com.villamanager.repository.DocumentRecordRepository documents;
 
     @Autowired
     private VillaRepository villaRepository;
@@ -78,6 +80,8 @@ public class VillaControlController {
         if (body.get("propertyType") != null) {
             try { villa.setPropertyType(com.villamanager.entity.PropertyType.valueOf(String.valueOf(body.get("propertyType")))); } catch (Exception ignored) {}
         }
+        if (body.containsKey("whatsappNotes")) villa.setWhatsappNotes(text(body.get("whatsappNotes"), ""));
+        if (body.containsKey("documentInstructions")) villa.setDocumentInstructions(text(body.get("documentInstructions"), ""));
         villa.setUpdatedAt(LocalDateTime.now());
         return ResponseEntity.ok(ApiResponse.success("Villa updated successfully", villaRepository.save(villa)));
     }
@@ -125,6 +129,7 @@ public class VillaControlController {
         getVillaOrThrow(villaId);
         recurringExpenseTemplateRepository.deleteByVillaId(villaId);
         paymentRepository.deleteByVillaId(villaId);
+        bookings.deleteByVillaId(villaId);
         expenseRepository.deleteByVillaId(villaId);
         serviceRequestRepository.deleteByVillaId(villaId);
         for (Apartment apartment : apartmentRepository.findByVillaId(villaId)) {
@@ -142,12 +147,15 @@ public class VillaControlController {
         Villa villa = getVillaOrThrow(villaId);
         recurringExpenseTemplateRepository.deleteByVillaId(villaId);
         paymentRepository.deleteByVillaId(villaId);
+        bookings.deleteByVillaId(villaId);
         expenseRepository.deleteByVillaId(villaId);
         serviceRequestRepository.deleteByVillaId(villaId);
+        guests.deleteByVillaId(villaId);
+        documents.deleteByVillaId(villaId);
         apartmentRepository.deleteByVillaId(villaId);
         userRepository.findByVillaId(villaId).forEach(user -> {
             user.setVillaId(null);
-            user.setIsActive(false);
+            if (user.getRole() != com.villamanager.entity.UserRole.GENERAL_MANAGER) user.setIsActive(false);
             userRepository.save(user);
         });
         villaRepository.delete(villa);

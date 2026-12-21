@@ -17,6 +17,8 @@ public class VillaDto {
     private String propertyNumber;
     private String region;
     private String whatsappLink;
+    private String whatsappNotes;
+    private String documentInstructions;
     private String location;
     private String description;
     private Integer totalApartments;

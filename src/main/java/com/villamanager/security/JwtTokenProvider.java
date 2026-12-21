@@ -16,11 +16,17 @@ import java.util.Date;
 @Component
 public class JwtTokenProvider {
 
-    @Value("${app.jwt.secret:VillaManagerProSecretKeyFor256BitHSAlgorithmMustBeLongEnoughForHS512}")
+    @Value("${app.jwt.secret}")
     private String jwtSecret;
 
     @Value("${app.jwt.expiration:86400000}")
     private long jwtExpirationMs;
+
+    @jakarta.annotation.PostConstruct
+    public void validateConfiguration() {
+        if (jwtSecret.getBytes(StandardCharsets.UTF_8).length < 64)
+            throw new IllegalStateException("JWT_SECRET must contain at least 64 bytes");
+    }
 
     public String generateToken(User user) {
         SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
@@ -31,7 +37,7 @@ public class JwtTokenProvider {
                 .claim("role", user.getRole().toString())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
-                .signWith(key, SignatureAlgorithm.HS512)
+                .signWith(key, Jwts.SIG.HS512)
                 .compact();
     }
 

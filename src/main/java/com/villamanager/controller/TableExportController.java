@@ -12,7 +12,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/v1/villas/{villaId}/exports")
-@CrossOrigin(origins = "*", maxAge = 3600)
 public class TableExportController {
 
     @Autowired

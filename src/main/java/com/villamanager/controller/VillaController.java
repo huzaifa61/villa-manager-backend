@@ -21,10 +21,10 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/v1/villas")
-@CrossOrigin(origins = "*", maxAge = 3600)
 public class VillaController {
 
     @Autowired private AccessControlService accessControlService;
+    @Autowired private com.villamanager.repository.ApartmentRepository apartments;
     @Autowired private VillaRepository villaRepository;
     @Autowired private UserRepository userRepository;
 
@@ -71,9 +71,11 @@ public class VillaController {
                 .propertyNumber(v.getPropertyNumber())
                 .region(v.getRegion())
                 .whatsappLink(v.getWhatsappLink())
+                .whatsappNotes(v.getWhatsappNotes())
+                .documentInstructions(v.getDocumentInstructions())
                 .location(v.getLocation())
                 .description(v.getDescription())
-                .totalApartments(v.getTotalApartments())
+                .totalApartments((int) apartments.countByVillaId(v.getId()))
                 .isActive(v.getIsActive())
                 .build();
     }

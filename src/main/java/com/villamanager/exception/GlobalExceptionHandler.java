@@ -62,10 +62,20 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("Bad request", ex.getMessage()));
     }
 
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<?>> handleConflict(org.springframework.dao.DataIntegrityViolationException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error("Record conflict", "A related record exists or the value is already in use"));
+    }
+
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<?>> handleMalformedBody(Exception ex) {
+        return ResponseEntity.badRequest().body(ApiResponse.error("Invalid request", "Check the dates, numbers and required fields"));
+    }
+
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public ResponseEntity<ApiResponse<?>> handleGeneralException(Exception ex) {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.error("Internal server error", ex.getMessage()));
+                .body(ApiResponse.error("Internal server error", "The request could not be completed"));
     }
 }

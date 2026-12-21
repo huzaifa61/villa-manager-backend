@@ -20,6 +20,8 @@ public class UserDto {
     private Long villaId;
     private Boolean isActive;
     private String invitationStatus;
+    private String inviteUrl;
+    private Boolean invitationEmailSent;
     private LocalDateTime subscriptionExpiresAt;
     private Integer maxViewers;
     private Boolean subscriptionExpired;

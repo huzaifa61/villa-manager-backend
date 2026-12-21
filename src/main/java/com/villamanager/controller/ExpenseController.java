@@ -30,8 +30,11 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/v1/villas/{villaId}/expenses")
-@CrossOrigin(origins = "*", maxAge = 3600)
+@org.springframework.transaction.annotation.Transactional
 public class ExpenseController {
+    @Autowired private com.villamanager.service.CategoryService categories;
+
+    @Autowired private com.villamanager.service.AllocationService allocations;
 
     @Autowired
     private ExpenseRepository expenseRepository;
@@ -129,40 +132,20 @@ public class ExpenseController {
             @RequestBody ExpenseRequest request) {
         accessControlService.requireFinancialManage(villaId);
 
-        String splitType = request.getSplitType() != null ? request.getSplitType() : "SINGLE";
-
-        if ("SELECTED_CUSTOM".equals(splitType) && request.getCustomAmounts() != null && !request.getCustomAmounts().isEmpty()) {
-            // Create one expense per apartment with custom amount
-            Expense lastSaved = null;
-            for (Map.Entry<String, java.math.BigDecimal> entry : request.getCustomAmounts().entrySet()) {
-                Long aptId = Long.parseLong(entry.getKey());
-                java.math.BigDecimal amt = entry.getValue();
-                if (amt == null || amt.compareTo(java.math.BigDecimal.ZERO) <= 0) continue;
-                Expense e = buildExpense(villaId, request, aptId, amt);
-                lastSaved = expenseRepository.save(e);
-                applyToApartment(aptId, amt, true);
+        allocations.amount(request.getAmount());
+        if (request.getDescription() == null || request.getDescription().isBlank()) throw new com.villamanager.exception.InvalidOperationException("Description is required");
+        String mode = request.getSplitType() == null ? "SINGLE" : request.getSplitType();
+        Expense saved = null;
+        if ("ALL_EQUAL".equals(mode)) {
+            saved = expenseRepository.save(buildExpense(villaId, request, null, request.getAmount()));
+            applyExpenseAllocation(saved, true);
+        } else {
+            for (Map.Entry<Long, java.math.BigDecimal> share : allocations.allocate(villaId, request.getAmount(), mode,
+                    request.getApartmentId(), request.getSelectedApartmentIds(), request.getCustomAmounts()).entrySet()) {
+                saved = expenseRepository.save(buildExpense(villaId, request, share.getKey(), share.getValue()));
+                applyExpenseAllocation(saved, true);
             }
-            return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Expenses created successfully", lastSaved != null ? mapToDto(lastSaved) : null));
         }
-
-        if ("SELECTED_EQUAL".equals(splitType) && request.getSelectedApartmentIds() != null && !request.getSelectedApartmentIds().isEmpty()) {
-            int count = request.getSelectedApartmentIds().size();
-            java.math.BigDecimal share = request.getAmount().divide(java.math.BigDecimal.valueOf(count), 2, java.math.RoundingMode.HALF_UP);
-            Expense lastSaved = null;
-            for (Long aptId : request.getSelectedApartmentIds()) {
-                Expense e = buildExpense(villaId, request, aptId, share);
-                lastSaved = expenseRepository.save(e);
-                applyToApartment(aptId, share, true);
-            }
-            return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Expenses created successfully", lastSaved != null ? mapToDto(lastSaved) : null));
-        }
-
-        // SINGLE or ALL_EQUAL (original logic)
-        Expense expense = buildExpense(villaId, request, request.getApartmentId(), request.getAmount());
-        Expense saved = expenseRepository.save(expense);
-        applyExpenseAllocation(saved, true);
 
         // Notify all villa members
         notificationService.notifyVilla(villaId,
@@ -179,7 +162,7 @@ public class ExpenseController {
         Expense e = new Expense();
         e.setVillaId(villaId);
         e.setApartmentId(apartmentId);
-        e.setCategoryId(request.getCategoryId() != null ? request.getCategoryId() : 1L);
+        e.setCategoryId(categories.expenseId(request.getCategoryId()));
         e.setDescription(request.getDescription());
         e.setAmount(amount);
         e.setExpenseDate(request.getExpenseDate() != null ? request.getExpenseDate() : LocalDate.now());
@@ -209,6 +192,9 @@ public class ExpenseController {
             .filter(e -> e.getVillaId().equals(villaId))
             .orElseThrow(() -> new ResourceNotFoundException("Expense not found with id: " + expenseId));
 
+        allocations.amount(request.getAmount());
+        if (request.getDescription() == null || request.getDescription().isBlank()) throw new com.villamanager.exception.InvalidOperationException("Description is required");
+        if (request.getApartmentId() != null) allocations.unit(villaId, request.getApartmentId());
         applyExpenseAllocation(expense, false);
         expense.setApartmentId(request.getApartmentId());
         expense.setCategoryId(request.getCategoryId() != null ? request.getCategoryId() : expense.getCategoryId());
@@ -249,6 +235,7 @@ public class ExpenseController {
             .apartmentId(e.getApartmentId())
             .apartmentNumber(apartmentNumber)
             .categoryId(e.getCategoryId())
+            .categoryName(categories.expenseName(e.getCategoryId()))
             .description(e.getDescription())
             .amount(e.getAmount())
             .expenseDate(e.getExpenseDate() != null ? e.getExpenseDate().toString() : null)

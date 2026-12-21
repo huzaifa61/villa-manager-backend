@@ -9,7 +9,7 @@ import com.villamanager.security.JwtTokenProvider;
 import com.villamanager.service.AuthenticationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
@@ -24,14 +24,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(AuthController.class)
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtTokenProvider.class})
-@TestPropertySource(properties = "server.servlet.context-path=/api")
+@TestPropertySource(properties = {"server.servlet.context-path=/api", "app.jwt.secret=test-only-signing-key-with-at-least-sixty-four-characters-for-hs512-12345"})
 class SecurityConfigTest {
 
     @Autowired
     private MockMvc mockMvc;
 
-    @org.springframework.boot.test.mock.mockito.MockBean
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
     private AuthenticationService authenticationService;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean private com.villamanager.service.AccessControlService access;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean private com.villamanager.service.UserManagementService users;
 
     @Test
     void loginIsPublicWithProductionContextPath() throws Exception {

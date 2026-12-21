@@ -28,8 +28,12 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/v1/villas/{villaId}/payments")
-@CrossOrigin(origins = "*", maxAge = 3600)
+@org.springframework.transaction.annotation.Transactional
 public class PaymentController {
+    @Autowired private com.villamanager.service.CategoryService categories;
+
+    @Autowired private com.villamanager.service.AllocationService allocations;
+    @Autowired private com.villamanager.repository.BookingRepository bookings;
 
     @Autowired
     private PaymentRepository paymentRepository;
@@ -143,69 +147,33 @@ public class PaymentController {
     }
 
     private PaymentDto createPaymentWithSplit(Long villaId, PaymentRequest request) {
-        String splitType = request.getSplitType() != null ? request.getSplitType() : "SINGLE";
-
-        if ("SELECTED_CUSTOM".equals(splitType) && request.getCustomAmounts() != null && !request.getCustomAmounts().isEmpty()) {
-            Payment lastSaved = null;
-            for (Map.Entry<String, BigDecimal> entry : request.getCustomAmounts().entrySet()) {
-                Long aptId = Long.parseLong(entry.getKey());
-                BigDecimal amt = entry.getValue();
-                if (amt == null || amt.compareTo(BigDecimal.ZERO) <= 0) continue;
-                Payment payment = buildPayment(villaId, request, aptId, amt, false);
-                lastSaved = paymentRepository.save(payment);
-                applyToApartment(aptId, amt, true);
-            }
-            return lastSaved != null ? mapToDto(lastSaved) : null;
+        validateBooking(villaId, request);
+        Map<Long, BigDecimal> shares = allocations.allocate(villaId, request.getAmount(), request.getSplitType(),
+                request.getApartmentId(), request.getSelectedApartmentIds(), request.getCustomAmounts());
+        Payment last = null;
+        for (Map.Entry<Long, BigDecimal> share : shares.entrySet()) {
+            last = paymentRepository.save(buildPayment(villaId, request, share.getKey(), share.getValue(), shares.size() > 1));
+            applyPaymentAllocation(last, true);
         }
+        return mapToDto(last);
+    }
 
-        if ("SELECTED_EQUAL".equals(splitType) && request.getSelectedApartmentIds() != null && !request.getSelectedApartmentIds().isEmpty()) {
-            int count = request.getSelectedApartmentIds().size();
-            BigDecimal share = request.getAmount().divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
-            Payment lastSaved = null;
-            for (Long aptId : request.getSelectedApartmentIds()) {
-                Payment payment = buildPayment(villaId, request, aptId, share, false);
-                lastSaved = paymentRepository.save(payment);
-                applyToApartment(aptId, share, true);
-            }
-            return lastSaved != null ? mapToDto(lastSaved) : null;
-        }
-
-        if ("ALL_EQUAL".equals(splitType)) {
-            List<Apartment> apartments = apartmentRepository.findByVillaId(villaId);
-            if (apartments.isEmpty()) {
-                throw new InvalidOperationException("No apartments available to split this payment");
-            }
-
-            BigDecimal total = request.getAmount();
-            int count = apartments.size();
-            BigDecimal share = total.divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
-            BigDecimal remainder = total.subtract(share.multiply(BigDecimal.valueOf(count)));
-
-            Payment lastSaved = null;
-            for (int i = 0; i < apartments.size(); i++) {
-                Apartment apartment = apartments.get(i);
-                BigDecimal aptAmount = share;
-                if (i == apartments.size() - 1) {
-                    aptAmount = aptAmount.add(remainder);
-                }
-                Payment payment = buildPayment(villaId, request, apartment.getId(), aptAmount, false);
-                lastSaved = paymentRepository.save(payment);
-                applyToApartment(apartment.getId(), aptAmount, true);
-            }
-            return lastSaved != null ? mapToDto(lastSaved) : null;
-        }
-
-        Payment payment = buildPayment(villaId, request, request.getApartmentId(), request.getAmount(), false);
-        Payment saved = paymentRepository.save(payment);
-        applyPaymentAllocation(saved, true);
-        return mapToDto(saved);
+    private void validateBooking(Long villaId, PaymentRequest request) {
+        allocations.amount(request.getAmount());
+        if (request.getBookingId() == null) return;
+        if (request.getSplitType() != null && !"SINGLE".equals(request.getSplitType()))
+            throw new InvalidOperationException("Reservation payments cannot be split");
+        bookings.findById(request.getBookingId())
+            .filter(b -> b.getVillaId().equals(villaId) && b.getApartmentId().equals(request.getApartmentId()))
+            .orElseThrow(() -> new InvalidOperationException("Reservation and payment must belong to the same property and unit"));
     }
 
     private Payment buildPayment(Long villaId, PaymentRequest request, Long apartmentId, BigDecimal amount, boolean isSplit) {
         Payment payment = new Payment();
         payment.setVillaId(villaId);
         payment.setApartmentId(apartmentId);
-        payment.setCategoryId(request.getCategoryId() != null ? request.getCategoryId() : 1L);
+        payment.setBookingId(request.getBookingId());
+        payment.setCategoryId(categories.paymentId(request.getCategoryId()));
         payment.setAmount(amount);
         payment.setPaymentDate(request.getPaymentDate() != null ? request.getPaymentDate() : LocalDate.now());
         payment.setPaymentMethod(request.getPaymentMethod() != null ? request.getPaymentMethod() : "CASH");
@@ -229,7 +197,13 @@ public class PaymentController {
             .filter(p -> p.getVillaId().equals(villaId))
             .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + paymentId));
 
+        if (request.getApartmentId() == null) request.setApartmentId(payment.getApartmentId());
+        if (request.getBookingId() == null) request.setBookingId(payment.getBookingId());
+        validateBooking(villaId, request);
+        allocations.unit(villaId, request.getApartmentId());
         applyPaymentAllocation(payment, false);
+        payment.setApartmentId(request.getApartmentId());
+        payment.setBookingId(request.getBookingId());
         payment.setCategoryId(request.getCategoryId() != null ? request.getCategoryId() : payment.getCategoryId());
         payment.setAmount(request.getAmount());
         payment.setPaymentDate(request.getPaymentDate() != null ? request.getPaymentDate() : LocalDate.now());
@@ -279,6 +253,7 @@ public class PaymentController {
             .id(p.getId())
             .villaId(p.getVillaId())
             .apartmentId(p.getApartmentId())
+            .bookingId(p.getBookingId())
             .apartmentNumber(aptNumber)
             .amount(p.getAmount())
             .paymentDate(p.getPaymentDate() != null ? p.getPaymentDate().toString() : null)
@@ -300,6 +275,7 @@ public class PaymentController {
     }
 
     private void applyPaymentAllocation(Payment payment, boolean addPayment) {
+        if (payment.getStatus() != PaymentStatus.COMPLETED && payment.getStatus() != PaymentStatus.PAID) return;
         BigDecimal amount = payment.getAmount() != null ? payment.getAmount() : BigDecimal.ZERO;
 
         if (payment.getApartmentId() != null) {

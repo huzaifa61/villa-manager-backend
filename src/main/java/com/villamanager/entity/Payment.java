@@ -23,6 +23,7 @@ public class Payment {
 
     @Column
     private Long apartmentId;
+    private Long bookingId;
 
     @Column(nullable = false)
     private Long categoryId;

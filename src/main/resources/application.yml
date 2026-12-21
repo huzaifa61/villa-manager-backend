@@ -1,71 +1,62 @@
 spring:
   application:
     name: villa-manager-backend
-  
   datasource:
-    url: jdbc:postgresql://hayabusa.proxy.rlwy.net:19979/railway
-    username: postgres
-    password: YyztViCkWukiwBCYuLtmhjZrEqnzsDCm
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/villa_manager}
+    username: ${DB_USER:villa_user}
+    password: ${DB_PASSWORD:}
     driver-class-name: org.postgresql.Driver
-  
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+      minimum-idle: 0
   jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: update
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
-        format_sql: true
-        use_sql_comments: true
+      ddl-auto: validate
     show-sql: false
-  
-  liquibase:
-    enabled: false
-
-  mail:
-    host: ${MAIL_HOST:}
-    port: ${MAIL_PORT:465}
-    username: ${MAIL_USERNAME:}
-    password: ${MAIL_PASSWORD:}
-    properties:
-      mail:
-        smtp:
-          auth: ${MAIL_SMTP_AUTH:true}
-          starttls:
-            enable: ${MAIL_SMTP_STARTTLS:false}
-          ssl:
-            enable: ${MAIL_SMTP_SSL_ENABLE:true}
-            trust: ${MAIL_SMTP_SSL_TRUST:smtp.gmail.com}
-
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
   sql:
     init:
       mode: never
-
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
 server:
   address: 0.0.0.0
-  port: 8080
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
   servlet:
     context-path: /api
-
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   jwt:
-    secret: VillaManagerProSecretKeyFor256BitHSAlgorithmMustBeLongEnoughForHS512
-    expiration: 86400000
+    secret: ${JWT_SECRET}
+    expiration: ${JWT_EXPIRATION_MS:86400000}
+  bootstrap:
+    email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
   branding:
-    appName: Villa Manager Pro
+    appName: VillaSphere
     appVersion: 1.0.0
-    logoUrl: ${LOGO_URL:https://via.placeholder.com/200x200?text=Villa+Manager}
-    companyName: Villa Manager
-    supportEmail: support@villamanager.com
-    phoneNumber: +971 4 XXX XXXX
-    address: Dubai, UAE
+    companyName: VillaSphere
+    logoUrl: ${LOGO_URL:}
+    supportEmail: ${SUPPORT_EMAIL:}
   export:
     maxRecords: 10000
     chunkSize: 500
     tempDir: ${TEMP_DIR:/tmp/villa-exports}
-
 logging:
   level:
     root: INFO
-    com.villamanager: DEBUG
-    org.springframework.security: DEBUG
+    com.villamanager: INFO
+    org.springframework.security: WARN

@@ -75,6 +75,8 @@ public class UserManagementService {
 
         String email = request.getEmail().trim().toLowerCase();
         User user = userRepository.findByEmail(email).orElseGet(User::new);
+        if (user.getId() != null && current.getRole() != UserRole.GENERAL_MANAGER && !java.util.Objects.equals(user.getVillaId(), villaId))
+            throw new AccessDeniedException("This invitation belongs to another property");
         if (user.getId() != null && Boolean.TRUE.equals(user.getIsActive())) {
             throw new InvalidOperationException("An active account already exists with this email");
         }
@@ -91,8 +93,11 @@ public class UserManagementService {
         user.setInviteAcceptedAt(null);
         User saved = userRepository.save(user);
 
-        emailService.sendInviteEmail(saved.getEmail(), saved.getInviteToken(), saved.getRole().name(), current.getFullName());
-        return mapToDto(saved);
+        EmailService.Delivery delivery = emailService.sendInviteEmail(saved.getEmail(), saved.getInviteToken(), saved.getRole().name(), current.getFullName());
+        UserDto result = mapToDto(saved);
+        result.setInviteUrl(delivery.inviteUrl());
+        result.setInvitationEmailSent(delivery.emailSent());
+        return result;
     }
 
     public UserDto updateUser(Long userId, InviteUserRequest request) {
