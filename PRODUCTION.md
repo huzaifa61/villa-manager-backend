@@ -25,7 +25,7 @@ Database credentials are managed through the Neon integration and encrypted back
 
 Initial administrator credentials were delivered separately in a private local file outside both repositories. No application passwords, tokens or connection strings are included in this report or committed source.
 
-Branded HTML/plain-text invitation emails and invitation resends are implemented, with property/role checks and a one-minute cooldown. Google SMTP sender settings are configured. The deployed SMTP connection check reaches Gmail, but Gmail currently rejects the saved credentials. Delivery is awaiting a valid app password for the configured sender; shareable invitation links remain available. See the backend EMAIL.md for setup. Payment entries record money already received; no payment processor is connected. Document records are links and metadata rather than uploads.
+Branded HTML/plain-text invitation emails and invitation resends are implemented, with property/role checks and a one-minute cooldown. Google SMTP is configured, and production authentication was verified on 22 December 2026 using the replacement app password. The verification authenticated without sending a message, so inbox delivery remains untested. See the backend EMAIL.md for setup. Payment entries record money already received; no payment processor is connected. Document records are links and metadata rather than uploads.
 
 ## Release source and future deployments
 
@@ -39,10 +39,10 @@ The backend uses Vercel's beta Container Runtime and an external Neon database. 
 
 ## Email and UI export update
 
-The backend now supports branded HTML/plain-text invitation delivery with invitation renewal, a one-minute database-enforced cooldown and role/property restrictions. Google SMTP sender settings are configured. Production authentication is awaiting a valid app password after Gmail rejected the saved credentials. [EMAIL.md](EMAIL.md) lists the required backend-only variables.
+The backend now supports branded HTML/plain-text invitation delivery with invitation renewal, a one-minute database-enforced cooldown and role/property restrictions. Google SMTP is configured, and production authentication with the replacement app password is verified. [EMAIL.md](EMAIL.md) lists the required backend-only variables.
 
 Read-only UI export verification found that missing optional unit owner/contact fields could cause a server error. Export rows now tolerate those null fields while preserving financial calculations. The regression test verifies CSV, PDF and Excel output for a minimally populated unit. All 26 backend tests and the executable package passed. No production records were created, modified or deleted for the UI tests.
 
 ## SMTP activation check
 
-The sender and SMTP username are now configured in the backend Production environment. The password remains a Vercel sensitive secret and is never read back through the API. The backend was redeployed and its authenticated, general-manager-only SMTP diagnostic reached Gmail, but returned `AUTHENTICATION_FAILED`. A replacement Google App Password is required before delivery can be verified. The check sent no messages and changed no invitation or business records. All 31 backend tests and the executable package pass, including diagnostic authorization, credential rejection and copied-password formatting cases.
+The sender and SMTP username are configured in the backend Production environment. The replacement Google App Password remains a Vercel sensitive secret and is never read back through the API. After redeployment on 22 December 2026, the authenticated, general-manager-only SMTP diagnostic returned `VERIFIED` with `connected: true`. API readiness returned HTTP 200 with `status: UP`, and anonymous diagnostic requests were rejected with HTTP 401. These checks sent no messages and changed no invitation or business records. Inbox delivery must be confirmed when an administrator sends a real invitation. All 31 backend tests and the executable package pass, including diagnostic authorization, credential rejection and copied-password formatting cases.
