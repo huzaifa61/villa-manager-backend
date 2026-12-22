@@ -40,3 +40,9 @@ The member screen reports acceptance or provides a shareable link if delivery ca
 The backend tests use an isolated local HTTP server to inspect Resend and SendGrid requests, including both message alternatives, escaped HTML, reply-to, failed responses, missing configuration and connection errors. SMTP tests inspect a UTF-8 MIME message without sending mail. Database/API tests cover validation, renewal of expired links, invalidation of old links, cooldowns and property/role restrictions. Production needs a real provider credential and verified sender before an inbox delivery check is possible.
 
 This implementation covers member invitations and resends. Password recovery, booking notifications and bulk/marketing email are separate features.
+
+## Verify SMTP without sending email
+
+A general manager can call `POST /api/v1/users/email/test-connection` with their normal application bearer token. The backend uses its stored SMTP secret to authenticate, closes the connection without sending a message, and returns only `status` and `connected`. This endpoint never returns credentials or provider exception details and does not alter invitations or business records. Other roles receive 403 and anonymous requests receive 401.
+
+A `VERIFIED` result confirms that the deployed backend reached the SMTP server and authenticated successfully; it does not claim inbox delivery. `AUTHENTICATION_FAILED` indicates rejected credentials, `NOT_CONFIGURED` indicates missing SMTP configuration, and `CONNECTION_FAILED` indicates a connection/TLS failure. Copied whitespace and line breaks in 16-character Google app passwords are normalized in memory for SMTP authentication.

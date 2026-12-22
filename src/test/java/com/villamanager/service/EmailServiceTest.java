@@ -7,6 +7,7 @@ import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -113,5 +114,52 @@ class EmailServiceTest {
         var result = send();
         assertFalse(result.emailSent()); assertEquals(EmailService.Status.UNKNOWN, result.status());
         assertNotNull(result.inviteUrl());
+    }
+
+    @Test void smtpConnectionCheckUsesServerCredentialsWithoutSendingMail() throws Exception {
+        settings.setProvider("smtp");
+        var sender = mock(JavaMailSenderImpl.class);
+        when(smtp.getIfAvailable()).thenReturn(sender);
+        when(sender.getUsername()).thenReturn("sender@example.test");
+        when(sender.getPassword()).thenReturn("abcd efgh ijkl mnop");
+        var result = service("smtp.gmail.com").checkSmtpConnection();
+        assertTrue(result.connected()); assertEquals(EmailService.ConnectionStatus.VERIFIED, result.status());
+        verify(sender).setPassword("abcdefghijklmnop"); verify(sender).testConnection();
+        verify(sender, never()).send(any(MimeMessage.class)); assertEquals(0, calls.get());
+    }
+
+    @Test void smtpConnectionCheckReportsAuthenticationRejectionWithoutProviderDetails() throws Exception {
+        settings.setProvider("smtp");
+        var sender = mock(JavaMailSenderImpl.class);
+        when(smtp.getIfAvailable()).thenReturn(sender);
+        when(sender.getUsername()).thenReturn("sender@example.test");
+        when(sender.getPassword()).thenReturn("test-password");
+        doThrow(new jakarta.mail.AuthenticationFailedException("private-provider-response")).when(sender).testConnection();
+        var result = service("smtp.example.test").checkSmtpConnection();
+        assertFalse(result.connected()); assertEquals(EmailService.ConnectionStatus.AUTHENTICATION_FAILED, result.status());
+        assertFalse(result.toString().contains("private-provider-response"));
+        verify(sender, never()).send(any(MimeMessage.class));
+    }
+
+    @Test void googleAppPasswordCopyWhitespaceIsRemovedOnlyForValidAppPasswordShape() throws Exception {
+        settings.setProvider("smtp");
+        for (String raw : java.util.List.of("abcdefghijklmnop\n", "abcd\u00a0efgh\u00a0ijkl\u00a0mnop", " abcd efgh ijkl mnop ")) {
+            var sender = mock(JavaMailSenderImpl.class);
+            when(smtp.getIfAvailable()).thenReturn(sender);
+            when(sender.getUsername()).thenReturn("sender@example.test"); when(sender.getPassword()).thenReturn(raw);
+            assertTrue(service("smtp.gmail.com").checkSmtpConnection().connected());
+            verify(sender).setPassword("abcdefghijklmnop");
+            verify(sender, never()).send(any(MimeMessage.class));
+        }
+    }
+
+    @Test void smtpConnectionCheckRejectsIncompleteConfigurationWithoutNetworkAccess() throws Exception {
+        settings.setProvider("smtp");
+        var sender = mock(JavaMailSenderImpl.class);
+        when(smtp.getIfAvailable()).thenReturn(sender);
+        assertEquals(EmailService.ConnectionStatus.NOT_CONFIGURED, service("smtp.example.test").checkSmtpConnection().status());
+        verify(sender, never()).testConnection();
+        settings.setProvider("none");
+        assertEquals(EmailService.ConnectionStatus.UNSUPPORTED, service("").checkSmtpConnection().status());
     }
 }

@@ -9,6 +9,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
@@ -59,6 +60,56 @@ public class EmailService {
     public enum Status { ACCEPTED, NOT_CONFIGURED, FAILED, UNKNOWN }
     public record Delivery(String inviteUrl, boolean emailSent, Status status) {}
 
+    public enum ConnectionStatus { VERIFIED, NOT_CONFIGURED, AUTHENTICATION_FAILED, CONNECTION_FAILED, UNSUPPORTED }
+    public record ConnectionCheck(ConnectionStatus status, boolean connected) {}
+
+    /** Authenticate using the server's secret without sending mail or changing any application records. */
+    public ConnectionCheck checkSmtpConnection() {
+        if (!selectedProvider().equals("smtp")) return new ConnectionCheck(ConnectionStatus.UNSUPPORTED, false);
+        try {
+            address(properties.getFrom());
+            JavaMailSender sender = smtp.getIfAvailable();
+            if (smtpHost.isBlank() || !(sender instanceof JavaMailSenderImpl implementation)
+                    || implementation.getUsername() == null || implementation.getUsername().isBlank()
+                    || implementation.getPassword() == null || implementation.getPassword().isBlank()) {
+                return new ConnectionCheck(ConnectionStatus.NOT_CONFIGURED, false);
+            }
+            normalizeGoogleAppPassword(implementation);
+            implementation.testConnection();
+            return new ConnectionCheck(ConnectionStatus.VERIFIED, true);
+        } catch (jakarta.mail.internet.AddressException ex) {
+            return new ConnectionCheck(ConnectionStatus.NOT_CONFIGURED, false);
+        } catch (jakarta.mail.AuthenticationFailedException ex) {
+            return new ConnectionCheck(ConnectionStatus.AUTHENTICATION_FAILED, false);
+        } catch (Exception ex) {
+            // Do not return or log provider exception messages, credentials or mail content.
+            log.warn("SMTP connection check failed ({})", ex.getClass().getSimpleName());
+            return new ConnectionCheck(ConnectionStatus.CONNECTION_FAILED, false);
+        }
+    }
+
+    private String selectedProvider() {
+        String provider = properties.getProvider().trim().toLowerCase(Locale.ROOT);
+        if (provider.equals("auto")) {
+            return !properties.getResendApiKey().isBlank() ? "resend"
+                    : !properties.getSendgridApiKey().isBlank() ? "sendgrid"
+                    : !smtpHost.isBlank() ? "smtp" : "none";
+        }
+        return provider;
+    }
+
+    private void normalizeGoogleAppPassword(JavaMailSender sender) {
+        if (smtpHost.equalsIgnoreCase("smtp.gmail.com") && sender instanceof JavaMailSenderImpl implementation) {
+            String password = implementation.getPassword();
+            if (password != null) {
+                String compact = password.replaceAll("(?U)\\s+", "");
+                if (compact.matches("[A-Za-z0-9]{16}") && !compact.equals(password)) {
+                    implementation.setPassword(compact);
+                }
+            }
+        }
+    }
+
     public Delivery sendInviteEmail(String email, String token, String roleName, String inviterName) {
         String inviteUrl = UriComponentsBuilder.fromUriString(frontendUrl.replaceAll("/+$", ""))
                 .path("/accept-invite").queryParam("token", token).build().encode().toUriString();
@@ -88,12 +139,7 @@ public class EmailService {
     }
 
     private Status send(String to, String subject, String text, String html, String token) {
-        String provider = properties.getProvider().trim().toLowerCase(Locale.ROOT);
-        if (provider.equals("auto")) {
-            provider = !properties.getResendApiKey().isBlank() ? "resend"
-                    : !properties.getSendgridApiKey().isBlank() ? "sendgrid"
-                    : !smtpHost.isBlank() ? "smtp" : "none";
-        }
+        String provider = selectedProvider();
         if (provider.equals("none")) return Status.NOT_CONFIGURED;
         try {
             InternetAddress from = address(properties.getFrom());
@@ -102,6 +148,7 @@ public class EmailService {
             if (provider.equals("smtp")) {
                 JavaMailSender sender = smtp.getIfAvailable();
                 if (smtpHost.isBlank() || sender == null) return Status.NOT_CONFIGURED;
+                normalizeGoogleAppPassword(sender);
                 var message = sender.createMimeMessage();
                 var helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
                 helper.setFrom(from); helper.setTo(to); helper.setSubject(subject);

@@ -72,6 +72,19 @@ class BackendIntegrationTest {
         }
     }
     long guest() throws Exception { return call(post(path("/guests")), Map.of("name", "Test Guest", "email", UUID.randomUUID()+"@example.test"), 200).path("id").asLong(); }
+    @Test void smtpConnectionDiagnosticRequiresGeneralManagerAndDoesNotWriteRecords() throws Exception {
+        var status = call(post("/v1/users/email/test-connection"), null, 200);
+        assertFalse(status.path("connected").asBoolean());
+        assertEquals("UNSUPPORTED", status.path("status").asText());
+        User viewer = new User(); viewer.setEmail("mail-viewer@example.test"); viewer.setFullName("Viewer");
+        viewer.setPassword(passwords.encode("viewer-password")); viewer.setRole(UserRole.VIEWER); viewer.setVillaId(villa); users.save(viewer);
+        long usersBefore = users.count();
+        token = call(post("/v1/auth/login"), Map.of("email", viewer.getEmail(), "password", "viewer-password"), 200).path("accessToken").asText();
+        call(post("/v1/users/email/test-connection"), null, 403);
+        token = null; call(post("/v1/users/email/test-connection"), null, 401);
+        assertEquals(usersBefore, users.count());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM notifications", Integer.class));
+    }
     @Test void invitationsReportDeliveryStatusAndResendRenewsExpiredLinks() throws Exception {
         call(post("/v1/users/invite"), Map.of("email", "invalid-email", "role", "VIEWER", "villaId", villa), 400);
         var invite = call(post("/v1/users/invite"), Map.of("email", "new-viewer@example.test", "role", "VIEWER", "villaId", villa), 201);

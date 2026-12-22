@@ -9,6 +9,7 @@ import com.villamanager.exception.ResourceNotFoundException;
 import com.villamanager.repository.UserRepository;
 import com.villamanager.service.AccessControlService;
 import com.villamanager.service.UserManagementService;
+import com.villamanager.service.EmailService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -28,6 +29,13 @@ public class UserController {
     @Autowired private UserManagementService userManagementService;
     @Autowired private AccessControlService accessControlService;
     @Autowired private UserRepository userRepository;
+    @Autowired private EmailService emailService;
+
+    @PostMapping("/email/test-connection")
+    public ResponseEntity<ApiResponse<EmailService.ConnectionCheck>> testEmailConnection() {
+        accessControlService.requireGeneralManager();
+        return ResponseEntity.ok(ApiResponse.success("SMTP connection checked", emailService.checkSmtpConnection()));
+    }
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<UserDto>>> listUsers() {
